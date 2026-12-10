@@ -1,5 +1,9 @@
 # prometheus-envoy-exporter
 
+[![test](https://github.com/loafoe/prometheus-envoy-exporter/actions/workflows/test.yml/badge.svg)](https://github.com/loafoe/prometheus-envoy-exporter/actions/workflows/test.yml)
+[![lint](https://github.com/loafoe/prometheus-envoy-exporter/actions/workflows/lint.yml/badge.svg)](https://github.com/loafoe/prometheus-envoy-exporter/actions/workflows/lint.yml)
+[![codeql](https://github.com/loafoe/prometheus-envoy-exporter/actions/workflows/codeql.yml/badge.svg)](https://github.com/loafoe/prometheus-envoy-exporter/actions/workflows/codeql.yml)
+
 Prometheus exporter for near Realtime Enphase Envoy-S Metered local readouts
 
 ## Features
@@ -186,6 +190,23 @@ cosign download attestation \
   --platform linux/amd64 \
   ghcr.io/loafoe/prometheus-envoy-exporter:<tag> | jq -r '.payload' | base64 -d | jq '.predicate'
 ```
+
+## Development
+
+```bash
+go build .                       # binary in the repo root (gitignored)
+go vet ./...                     # same gate as the test workflow
+go test -race ./...
+golangci-lint run --timeout=5m   # same linter the lint workflow gates on
+docker build -t prometheus-envoy-exporter .
+```
+
+CI (`.github/workflows/`) runs tests, `golangci-lint`, CodeQL and a dependency
+review on PRs, and publishes the multi-arch image (amd64/arm64/armv7) with
+buildkit SBOM + provenance attestations, signed with cosign. Dependency updates
+come from **Dependabot** (`.github/dependabot.yml`, grouped per ecosystem), not
+a self-hosted Renovate: it needs no `RENOVATE_TOKEN`, and its PRs trigger this
+CI.
 
 ## License
 

@@ -1,23 +1,34 @@
-name: "Test"
+name: test
 
 on:
   push:
     branches: [main]
   pull_request:
-    # The branches below must be a subset of the branches above
     branches: [main]
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        go: [ '1.26' ]
-    name: Go ${{ matrix.go }} test
     steps:
       - uses: actions/checkout@v7
-      - name: Setup go
+
+      - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: ${{ matrix.go }}
-      - run: go test ./...
+          # Was a hardcoded matrix of '1.26' while go.mod said 1.25.0; one
+          # source of truth now.
+          go-version-file: go.mod
+          cache: true
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test
+        run: go test -race ./...

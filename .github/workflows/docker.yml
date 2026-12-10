@@ -1,62 +1,80 @@
 name: docker
- 
+
+# Untagged build for main. Same shape as before (buildx + QEMU, buildkit SBOM and
+# provenance attestations, cosign keyless signature), with three fixes:
+#  - cache was `type=local` into /tmp, which is discarded with the runner, so it
+#    never actually cached anything across runs. Now `type=gha`.
+#  - a concurrency group, so a superseded push cannot race the publish.
+#  - `attestations: write` is declared explicitly (what `sbom`/`provenance` use).
 on:
- push:
-   paths:
-      - 'Dockerfile'
-      - '**.go'
-      - '.github/workflows/docker.yml'
-      - 'go.mod'
-      - 'go.sum'
-   branches: [main]
- 
+  push:
+    paths:
+      - Dockerfile
+      - "**.go"
+      - .github/workflows/docker.yml
+      - go.mod
+      - go.sum
+    branches: [main]
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
 jobs:
- docker:
-   runs-on: ubuntu-latest
-   permissions:
+  docker:
+    runs-on: ubuntu-latest
+    permissions:
       contents: read
       packages: write
-      id-token: write
-   steps:
-     -
-        name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
-     -
-       name: Set up Docker Buildx
-       uses: docker/setup-buildx-action@v4
-     -
-       uses: actions/checkout@v7
-     - name: Install Cosign
-       uses: sigstore/cosign-installer@v4.1.2
-     - name: Log in to the Github Container registry
-       uses: docker/login-action@v4
-       with:
-         registry: ghcr.io
-         username: ${{ github.actor }}
-         password: ${{ secrets.GITHUB_TOKEN }}
-     - name: Extract metadata (tags, labels) for Docker
-       id: meta
-       uses: docker/metadata-action@v6
-       with:
-         images: ghcr.io/${{ github.repository }}
-     -
-       name: Build and push
-       id: docker_build
-       uses: docker/build-push-action@v7
-       with:
-         context: ./
-         file: ./Dockerfile
-         platforms: linux/amd64,linux/arm64,linux/arm/v7
-         push: true
-         tags: ${{ steps.meta.outputs.tags }}
-         cache-from: type=local,src=/tmp/.buildx-cache
-         cache-to: type=local,dest=/tmp/.buildx-cache
-         sbom: true
-         provenance: true
-     - name: Sign the container image
-       env:
-         IMAGE: ghcr.io/${{ github.repository }}
-         DIGEST: ${{ steps.docker_build.outputs.digest }}
-       run: |
-         IMAGE_LOWER=$(echo "${IMAGE}" | tr '[:upper:]' '[:lower:]')
-         cosign sign --yes --recursive "${IMAGE_LOWER}@${DIGEST}"
+      id-token: write # cosign keyless
+      attestations: write # buildkit sbom/provenance attestations
+    steps:
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4 # only needed for linux/arm/v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - uses: actions/checkout@v7
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v4.1.4
+
+      - name: Log in to the GitHub Container registry
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata (tags, labels) for Docker
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: ./
+          file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64,linux/arm/v7
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          sbom: true
+          provenance: true
+
+      - name: Sign the container image
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          image_lower=$(echo "${IMAGE}" | tr '[:upper:]' '[:lower:]')
+          cosign sign --yes --recursive "${image_lower}@${DIGEST}"
