@@ -1,0 +1,23 @@
+name: dependency-review
+
+# The gate the dependency bot's PRs need: a grouped Dependabot bump should not
+# be able to land a dependency with a known high-severity advisory. Uses the
+# repo's dependency graph (enabled 2026-12-10), so no token or secret of its own.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@v5.0.1
+        with:
+          fail-on-severity: high
+          # License hygiene: this repo is MIT (see LICENSE.md).
+          deny-licenses: AGPL-3.0, GPL-3.0

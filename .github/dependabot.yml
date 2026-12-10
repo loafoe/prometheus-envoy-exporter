@@ -1,19 +1,34 @@
-# To get started with Dependabot version updates, you'll need to specify which
-# package ecosystems to update and where the package manifests are located.
-# Please see the documentation for all configuration options:
-# https://help.github.com/github/administering-a-repository/configuration-options-for-dependency-updates
-
+# Dependabot, not Renovate: no PAT/token secret, runs on GITHUB_TOKEN, and its
+# PRs trigger this repo's CI. Same setup as loafoe/prometheus-marstek-exporter
+# and loafoe/caddy-token.
+#
+# Grouped per ecosystem so a week of patch bumps is one PR, not eight.
+# https://docs.github.com/code-security/dependabot/dependabot-options-reference
 version: 2
 updates:
-  - package-ecosystem: "gomod"
-    directory: "/"
+  - package-ecosystem: gomod
+    directory: /
     schedule:
-      interval: "daily"
-  - package-ecosystem: "github-actions"
-    directory: "/"
+      interval: daily
+    open-pull-requests-limit: 5
+    groups:
+      go-dependencies:
+        patterns: ["*"]
+
+  # Dockerfile stages: `FROM golang:1.26.5` and `FROM alpine:3.23` both carry
+  # concrete tags, which is what this ecosystem needs to see.
+  - package-ecosystem: docker
+    directory: /
     schedule:
-      interval: "daily"
-  - package-ecosystem: "docker"
-    directory: "/"
+      interval: weekly
+    groups:
+      docker-images:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
     schedule:
-      interval: "daily"
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
